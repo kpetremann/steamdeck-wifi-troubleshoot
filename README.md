@@ -72,6 +72,39 @@ If the issue was not encounter, this command stop and remove the traces for the 
 
 **Note:** Requires sudo privileges for trace-cmd, tcpdump, and full journalctl access.
 
+## Important: trace-cmd Protection
+
+**trace-cmd must NEVER be forcefully killed!** It always requires graceful shutdown using Ctrl+C to ensure trace data is properly written to disk.
+
+### Graceful Shutdown Enforcement
+
+All scripts automatically enforce graceful shutdown of trace-cmd:
+
+- `./dbg.sh stop` - Sends Ctrl+C to trace-cmd and waits for it to finish writing data
+- `./dbg.sh restart` - Uses graceful shutdown before restarting
+- `watch-packetloss.sh` - Gracefully stops trace-cmd when test completes
+- `stop-trace.sh` - Sends Ctrl+C and waits for completion (up to 60+ seconds if needed)
+
+### Exception: Abandon Command
+
+The **only** case where trace-cmd can be forcefully killed is:
+
+```sh
+./dbg.sh abandon
+```
+
+This is acceptable because `abandon` explicitly discards the trace data, so there's no need to wait for graceful shutdown.
+
+### What Happens During Graceful Shutdown
+
+When trace-cmd receives Ctrl+C:
+1. It stops recording new events
+2. Flushes all buffered data to disk
+3. Writes trace metadata and headers
+4. Properly closes the trace.dat file
+
+This process can take 30-60+ seconds depending on how much data was collected. The scripts will wait patiently and show progress every 5 seconds.
+
 ### Manual Monitoring (Standalone)
 
 #### Start Monitoring

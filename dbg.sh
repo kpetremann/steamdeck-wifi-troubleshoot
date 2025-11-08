@@ -94,6 +94,43 @@ cmd_stop() {
         echo -e "${YELLOW}Session watch-packetloss does not exist.${NC}"
         exit 0
     fi
+
+    echo "Sending Ctrl+C to trace-cmd..."
+    tmux send-keys -t watch-packetloss:monitor.0 C-c
+    sleep 1
+
+    # Find trace-cmd PID to wait for it
+    TRACE_PANE_PID=$(tmux list-panes -t watch-packetloss:monitor -F "#{pane_pid}" -f "#{==:#{pane_index},0}" 2>/dev/null)
+    if [ -n "$TRACE_PANE_PID" ]; then
+        TRACE_CMD_PID=$(pgrep -P $TRACE_PANE_PID trace-cmd 2>/dev/null)
+        if [ -n "$TRACE_CMD_PID" ]; then
+            echo "Waiting for trace-cmd (PID $TRACE_CMD_PID) to finish writing trace data..."
+            ELAPSED=0
+            while kill -0 $TRACE_CMD_PID 2>/dev/null; do
+                sleep 1
+                ELAPSED=$((ELAPSED + 1))
+                if [ $((ELAPSED % 5)) -eq 0 ]; then
+                    echo "Still waiting... (${ELAPSED}s elapsed)"
+                fi
+                # Safety timeout after 60 seconds
+                if [ $ELAPSED -ge 60 ]; then
+                    echo -e "${YELLOW}Warning: trace-cmd taking longer than expected, but continuing to wait...${NC}"
+                fi
+            done
+            echo -e "${GREEN}trace-cmd finished successfully after ${ELAPSED}s${NC}"
+        fi
+    fi
+
+    # Now gracefully stop other processes
+    echo "Sending Ctrl+C to tcpdump..."
+    tmux send-keys -t watch-packetloss:monitor.1 C-c
+    sleep 1
+
+    echo "Sending Ctrl+C to watch script..."
+    tmux send-keys -t watch-packetloss:monitor.2 C-c
+    sleep 2
+
+    # Finally kill the session (processes should already be stopped)
     tmux kill-session -t watch-packetloss
     echo -e "${GREEN}Watch session stopped.${NC}"
 }
