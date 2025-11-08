@@ -69,7 +69,7 @@ cmd_start() {
 
     tmux new-session -d -s watch-packetloss -n monitor "cd '${OUTPUT_DIR}' && trace-cmd record -e ath11k_wmi_diag"
 
-    tmux split-window -t watch-packetloss:monitor -v "cd '$SCRIPT_DIR' && OUTPUT_DIR='$OUTPUT_DIR' PING_TARGET='$target' PRE_START_WAIT='$pre_start' SKIP_START_TRACE=1 ./watch-packetloss.sh"
+    tmux split-window -t watch-packetloss:monitor -v "cd '$SCRIPT_DIR' && OUTPUT_DIR='$OUTPUT_DIR' PING_TARGET='$target' PRE_START_WAIT='$pre_start' SKIP_START_TRACE=1 ./watch-packetloss.sh 2>&1 | tee '${OUTPUT_DIR}/terminal.log'"
 
     tmux select-pane -t watch-packetloss:monitor.0
     tmux split-window -t watch-packetloss:monitor.0 -h "tcpdump -i wlan0 -vv -n -s 96 -w '${OUTPUT_DIR}/traffic.pcap'"
