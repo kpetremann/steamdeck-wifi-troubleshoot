@@ -88,7 +88,7 @@ while read line; do
         echo "[$current_time] ✓ $line"
     elif echo "$line" | grep -qiE "(timeout|unreachable|packet loss|no answer|no route|network is unreachable|destination host unreachable)"; then
         consecutive_losses=$((consecutive_losses + 1))
-        echo "[$current_time] ${RED}✗ PACKET LOSS DETECTED (${consecutive_losses}/${REQUIRED_LOSSES})${NC} - $line"
+        echo -e "[$current_time] ${RED}✗ PACKET LOSS DETECTED (${consecutive_losses}/${REQUIRED_LOSSES})${NC} - $line"
 
         if [ $consecutive_losses -ge $REQUIRED_LOSSES ]; then
             echo ""
