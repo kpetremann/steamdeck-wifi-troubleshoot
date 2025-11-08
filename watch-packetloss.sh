@@ -12,7 +12,6 @@ DMESG_FILE="${OUTPUT_DIR}/dmesg.log"
 JOURNAL_FILE="${OUTPUT_DIR}/journal.log"
 EVENT_LOG="${OUTPUT_DIR}/events.log"
 SCRIPT_DIR="$(dirname "$0")"
-TMUX_SESSION="debug-trace"
 
 RED='\033[0;31m'
 YELLOW='\033[1;33m'
@@ -54,24 +53,22 @@ echo "  Packet Loss Detection & Recovery Test  "
 echo "=========================================="
 echo ""
 
-# check if trace session already exists
-if tmux has-session -t ${TMUX_SESSION} 2>/dev/null; then
-    log_msg "${RED}Error: Trace session '${TMUX_SESSION}' already exists!${NC}"
-    log_msg "Please stop the existing trace session first with: ./stop-trace.sh"
-    exit 1
-fi
-
 log_msg "Output directory: ${OUTPUT_DIR}"
 echo ""
 
-# start trace collection
-log_msg "Starting monitoring processes..."
-OUTPUT_DIR="${OUTPUT_DIR}" "$SCRIPT_DIR/start-trace.sh"
-if [ $? -ne 0 ]; then
-    log_msg "${RED}Failed to start monitoring. Exiting.${NC}"
-    exit 1
+# start trace collection (unless already started)
+if [ -z "$SKIP_START_TRACE" ]; then
+    log_msg "Starting monitoring processes..."
+    OUTPUT_DIR="${OUTPUT_DIR}" "$SCRIPT_DIR/start-trace.sh"
+    if [ $? -ne 0 ]; then
+        log_msg "${RED}Failed to start monitoring. Exiting.${NC}"
+        exit 1
+    fi
+    echo ""
+else
+    log_msg "Monitoring processes already started (SKIP_START_TRACE is set)"
+    echo ""
 fi
-echo ""
 
 # wait a bit for processes to start
 log_msg "Waiting ${PRE_START_WAIT}s for processes to start..."
@@ -161,7 +158,12 @@ while read line; do
             echo ""
 
             log_msg "Stopping tmux session and all monitoring processes..."
-            "$SCRIPT_DIR/stop-trace.sh"
+            if [ -z "$SKIP_START_TRACE" ]; then
+                "$SCRIPT_DIR/stop-trace.sh"
+            else
+                tmux kill-session -t watch-packetloss
+            fi
+
             exit 0
         fi
     elif [ -n "$line" ]; then
@@ -170,5 +172,8 @@ while read line; do
 done < <(ping -i $PING_INTERVAL -W 1 -O $PING_TARGET 2>&1)
 
 log_msg "Monitoring stopped."
-log_msg "Stopping all monitoring processes..."
-"$SCRIPT_DIR/stop-trace.sh"
+if [ -z "$SKIP_START_TRACE" ]; then
+    "$SCRIPT_DIR/stop-trace.sh"
+else
+    tmux kill-session -t watch-packetloss
+fi
