@@ -18,26 +18,35 @@ NC='\033[0m' # No Color
 show_help() {
     echo "Usage: $0 <command> [target] [options]"
     echo ""
+    echo "Two modes of operation:"
+    echo "  1. Automated mode: watch-packetloss.sh manages trace start/stop automatically"
+    echo "  2. Manual mode: manually control trace-cmd, tcpdump, and ping"
+    echo ""
     echo "Available commands:"
-    echo "  start [target]    - Start automated packet loss detection (runs in dedicated tmux window)"
+    echo "  start [target]    - Start automated packet loss detection and monitoring"
+    echo "                      Automatically starts and stops traces"
     echo "                      Default target: 192.168.1.254"
     echo "                      Options: --pre-start <seconds> (default: 30)"
-    echo "  stop              - Stop automated packet loss detection session"
-    echo "  abandon           - Stop session and delete current trace directory"
-    echo "  restart [target]  - Restart automated packet loss detection session"
+    echo "  stop              - Stop trace session (manual mode)"
+    echo "  abandon           - Stop trace session and delete current trace directory"
+    echo "  restart [target]  - Restart automated packet loss detection"
     echo "                      Options: --pre-start <seconds> (default: 30)"
-    echo "  trace             - Start monitoring processes only (trace-cmd, tcpdump, ping)"
-    echo "  stop-trace        - Stop monitoring processes"
+    echo "  trace             - Start trace session manually (trace-cmd, tcpdump, ping)"
+    echo "  stop-trace        - Stop trace session manually"
     echo "  disk-usage        - Show disk usage of trace directories"
     echo "  clean             - Remove all trace directories"
     echo "  help              - Show this help message"
     echo ""
     echo "Examples:"
+    echo "  Automated mode:"
     echo "  $0 start                          # Use default target 192.168.1.254"
     echo "  $0 start 192.168.1.1              # Use custom target"
     echo "  $0 start --pre-start 60           # Wait 60s before starting"
     echo "  $0 start 8.8.8.8 --pre-start 10   # Custom target and wait time"
-    echo "  $0 restart 8.8.8.8                # Restart with custom target"
+    echo ""
+    echo "  Manual mode:"
+    echo "  $0 trace                          # Start traces manually"
+    echo "  $0 stop-trace                     # Stop traces manually"
     echo "  $0 abandon                        # Stop and delete current traces"
 }
 
@@ -58,58 +67,28 @@ cmd_start() {
         esac
     done
 
-    echo "Starting automated packet loss detection in tmux..."
+    echo "Starting automated packet loss detection..."
     echo "Target: $target"
     echo "Pre-start wait: ${pre_start}s"
-    if tmux has-session -t watch-packetloss 2>/dev/null; then
-        echo -e "${RED}Session watch-packetloss already exists. Please stop it first.${NC}"
-        exit 1
-    fi
+    
     mkdir -p "${OUTPUT_DIR}"
 
-    tmux new-session -d -s watch-packetloss -n monitor "cd '${OUTPUT_DIR}' && trace-cmd record -e ath11k_wmi_diag"
-
-    tmux split-window -t watch-packetloss:monitor -v "cd '$SCRIPT_DIR' && OUTPUT_DIR='$OUTPUT_DIR' PING_TARGET='$target' PRE_START_WAIT='$pre_start' SKIP_START_TRACE=1 ./watch-packetloss.sh"
-
-    tmux select-pane -t watch-packetloss:monitor.0
-    tmux split-window -t watch-packetloss:monitor.0 -h "tcpdump -i wlan0 -vv -n -s 96 -w '${OUTPUT_DIR}/traffic.pcap'"
-
-    tmux select-pane -t watch-packetloss:monitor.0
-    tmux resize-pane -t watch-packetloss:monitor.0 -y 30%
-
-    tmux select-pane -t watch-packetloss:monitor.2
-
-    echo -e "${GREEN}Watch session started${NC}"
-    echo "Output directory: ${OUTPUT_DIR}"
-    echo "Layout: trace-cmd (top-left) | tcpdump (top-right) | packet loss monitor (bottom)"
-    echo ""
-
-    tmux attach -t watch-packetloss
+    # Run watch-packetloss.sh which will handle its own trace session
+    cd "$SCRIPT_DIR"
+    OUTPUT_DIR="$OUTPUT_DIR" PING_TARGET="$target" PRE_START_WAIT="$pre_start" ./watch-packetloss.sh
 }
 
 cmd_stop() {
-    echo "Stopping automated packet loss detection session..."
-
-    if ! tmux has-session -t watch-packetloss 2>/dev/null; then
-        echo -e "${YELLOW}Session watch-packetloss does not exist.${NC}"
-        exit 0
-    fi
-    tmux kill-session -t watch-packetloss
-    echo -e "${GREEN}Watch session stopped.${NC}"
+    echo "Stopping trace session..."
+    "${SCRIPT_DIR}/stop-trace.sh"
 }
 
 cmd_abandon() {
-    echo "Abandoning automated packet loss detection session..."
+    echo "Abandoning trace session..."
+    
+    "${SCRIPT_DIR}/stop-trace.sh"
 
-    if ! tmux has-session -t watch-packetloss 2>/dev/null; then
-        echo -e "${YELLOW}Session watch-packetloss does not exist.${NC}"
-        exit 0
-    fi
-
-    tmux kill-session -t watch-packetloss
-    echo -e "${GREEN}Watch session stopped.${NC}"
-
-    # Find and delete the mst recent trace directory
+    # Find and delete the most recent trace directory
     if [ -d "traces" ]; then
         LATEST_TRACE=$(ls -td traces/*/ 2>/dev/null | head -1)
         if [ -n "$LATEST_TRACE" ]; then
