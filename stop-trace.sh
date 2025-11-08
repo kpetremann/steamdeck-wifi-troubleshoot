@@ -18,13 +18,23 @@ fi
 tmux send-keys -t ${TMUX_SESSION}:monitor.0 C-c
 sleep 1
 tmux send-keys -t ${TMUX_SESSION}:monitor.1 C-c
-sleep 0.5
-tmux send-keys -t ${TMUX_SESSION}:monitor.2 C-c
 sleep 1
+tmux send-keys -t ${TMUX_SESSION}:monitor.2 C-c
 
-sleep 30
+echo "Monitoring should be stopped now."
 
-echo -e "${GREEN}Session ${TMUX_SESSION} terminated.${NC}"
-echo "Monitoring stopped."
+echo "Waiting for tmux session to close..."
+WAIT_COUNT=0
+
+while tmux has-session -t ${TMUX_SESSION} 2>/dev/null; do
+    sleep 1
+    WAIT_COUNT=$((WAIT_COUNT + 1))
+
+    if [ $((WAIT_COUNT % 5)) -eq 0 ]; then
+        echo "Still waiting for session to close... (${WAIT_COUNT}s elapsed)"
+    fi
+done
+
+echo -e "${GREEN}Tmux session ${TMUX_SESSION} has been closed successfully.${NC}"
 
 exit 0
